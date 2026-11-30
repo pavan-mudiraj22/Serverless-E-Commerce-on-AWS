@@ -21,6 +21,7 @@ permissions:
 
 env:
   AWS_REGION: us-east-1
+  TF_VAR_frontend_bucket_name: pavan-shopnova-frontend-2026-001
 
 jobs:
   terraform:
@@ -51,6 +52,11 @@ jobs:
       - name: Terraform Validate
         working-directory: terraform
         run: terraform validate
+
+      - name: Terraform Plan
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: terraform plan
 
       - name: Terraform Apply
         if: github.event_name == 'push' || github.event.inputs.action == 'apply'
