@@ -1,0 +1,4 @@
+aws_region           = "us-east-1"
+project_name         = "shopnova"
+environment          = "dev"
+frontend_bucket_name = "pavan-shopnova-frontend-2026-001"

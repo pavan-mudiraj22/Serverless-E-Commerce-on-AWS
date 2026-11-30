@@ -1,0 +1,91 @@
+const API = "${api_url}";
+const userIdInput = document.getElementById("userId");
+
+function userId() {
+  return userIdInput.value.trim();
+}
+
+function showMessage(message) {
+  document.getElementById("message").textContent = message;
+}
+
+async function loadProducts() {
+  const response = await fetch(`$${API}/products`);
+  const data = await response.json();
+
+  const container = document.getElementById("products");
+  container.innerHTML = "";
+
+  for (const product of data.products || []) {
+    const card = document.createElement("div");
+    card.className = "card";
+
+    card.innerHTML = `
+      <img src="$${product.imageUrl}" alt="$${product.name}">
+      <h3>$${product.name}</h3>
+      <p>₹$${product.price}</p>
+      <p>$${product.category}</p>
+      <button onclick='addToCart("$${product.productId}")'>Add to Cart</button>
+      <button onclick='buyNow("$${product.productId}", "$${product.name}", $${product.price})'>Buy Now</button>
+    `;
+
+    container.appendChild(card);
+  }
+}
+
+async function addToCart(productId) {
+  const response = await fetch(`$${API}/cart`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      userId: userId(),
+      productId,
+      quantity: 1
+    })
+  });
+
+  const data = await response.json();
+  showMessage(data.message || "Cart updated");
+}
+
+async function loadCart() {
+  const response = await fetch(`$${API}/cart/$${userId()}`);
+  const data = await response.json();
+
+  document.getElementById("cart").textContent =
+    JSON.stringify(data, null, 2);
+}
+
+async function buyNow(productId, name, price) {
+  const response = await fetch(`$${API}/orders`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      userId: userId(),
+      items: [
+        {
+          productId,
+          name,
+          quantity: 1,
+          price
+        }
+      ],
+      total: price
+    })
+  });
+
+  const data = await response.json();
+
+  showMessage(`Order created: $${data.orderId || "check response"}`);
+  loadOrders();
+}
+
+async function loadOrders() {
+  const response = await fetch(`$${API}/orders/$${userId()}`);
+  const data = await response.json();
+
+  document.getElementById("orders").textContent =
+    JSON.stringify(data, null, 2);
+}
+
+loadProducts();
