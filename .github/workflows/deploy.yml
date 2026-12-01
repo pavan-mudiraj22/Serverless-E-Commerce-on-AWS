@@ -45,6 +45,24 @@ jobs:
         working-directory: terraform
         run: terraform init
 
+      - name: Import Existing EventBridge Bus
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          terraform import aws_cloudwatch_event_bus.shopnova shopnova-dev-event-bus || true
+
+      - name: Import Existing IAM Role
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          terraform import aws_iam_role.lambda_role shopnova-dev-lambda-role || true
+
+      - name: Import Existing S3 Bucket
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          terraform import aws_s3_bucket.frontend pavan-shopnova-frontend-2026-001 || true
+
       - name: Terraform Format Check
         working-directory: terraform
         run: terraform fmt -check -recursive
