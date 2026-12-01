@@ -1,3 +1,7 @@
+# =========================================================
+# LAMBDA IAM ROLE
+# =========================================================
+
 resource "aws_iam_role" "lambda_role" {
   name = "${local.name_prefix}-lambda-role"
 
@@ -21,6 +25,10 @@ resource "aws_iam_role" "lambda_role" {
 }
 
 
+# =========================================================
+# LAMBDA IAM POLICY
+# =========================================================
+
 resource "aws_iam_role_policy" "lambda_policy" {
   name = "${local.name_prefix}-lambda-policy"
 
@@ -31,7 +39,10 @@ resource "aws_iam_role_policy" "lambda_policy" {
 
     Statement = [
 
+      # ---------------------------------------------------
       # CloudWatch Logs
+      # ---------------------------------------------------
+
       {
         Effect = "Allow"
 
@@ -45,7 +56,10 @@ resource "aws_iam_role_policy" "lambda_policy" {
       },
 
 
+      # ---------------------------------------------------
       # DynamoDB
+      # ---------------------------------------------------
+
       {
         Effect = "Allow"
 
@@ -62,14 +76,17 @@ resource "aws_iam_role_policy" "lambda_policy" {
           aws_dynamodb_table.products.arn,
           aws_dynamodb_table.cart.arn,
           aws_dynamodb_table.orders.arn,
-
-          # Allow access to DynamoDB indexes
           "${aws_dynamodb_table.orders.arn}/index/*"
         ]
       },
 
 
+      # ---------------------------------------------------
       # SQS
+      # Orders Lambda → SQS
+      # Order Worker ← SQS
+      # ---------------------------------------------------
+
       {
         Effect = "Allow"
 
@@ -84,7 +101,11 @@ resource "aws_iam_role_policy" "lambda_policy" {
       },
 
 
+      # ---------------------------------------------------
       # EventBridge
+      # Order Worker → EventBridge
+      # ---------------------------------------------------
+
       {
         Effect = "Allow"
 

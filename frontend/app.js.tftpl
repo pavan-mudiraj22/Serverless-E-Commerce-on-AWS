@@ -1,91 +1,886 @@
 const API = "${api_url}";
+
 const userIdInput = document.getElementById("userId");
+
 
 function userId() {
   return userIdInput.value.trim();
 }
 
+
 function showMessage(message) {
-  document.getElementById("message").textContent = message;
+  const messageBox = document.getElementById("message");
+  messageBox.textContent = message;
+
+  setTimeout(function () {
+    messageBox.textContent = "";
+  }, 4000);
 }
 
-async function loadProducts() {
-  const response = await fetch(`$${API}/products`);
-  const data = await response.json();
 
-  const container = document.getElementById("products");
-  container.innerHTML = "";
+function requireUserId() {
+  const id = userId();
 
-  for (const product of data.products || []) {
-    const card = document.createElement("div");
-    card.className = "card";
+  if (!id) {
+    showMessage("Please enter a User ID.");
+    userIdInput.focus();
+    return null;
+  }
 
-    card.innerHTML = `
-      <img src="$${product.imageUrl}" alt="$${product.name}">
-      <h3>$${product.name}</h3>
-      <p>₹$${product.price}</p>
-      <p>$${product.category}</p>
-      <button onclick='addToCart("$${product.productId}")'>Add to Cart</button>
-      <button onclick='buyNow("$${product.productId}", "$${product.name}", $${product.price})'>Buy Now</button>
-    `;
+  return id;
+}
 
-    container.appendChild(card);
+
+async function apiRequest(url, options) {
+  try {
+    const response = await fetch(url, options);
+
+    const text = await response.text();
+
+    let data = {};
+
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (error) {
+        data = {
+          message: text
+        };
+      }
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Request failed with status " + response.status
+      );
+    }
+
+    return data;
+
+  } catch (error) {
+    console.error("API Error:", error);
+    throw error;
   }
 }
 
-async function addToCart(productId) {
-  const response = await fetch(`$${API}/cart`, {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({
-      userId: userId(),
-      productId,
-      quantity: 1
-    })
-  });
 
-  const data = await response.json();
-  showMessage(data.message || "Cart updated");
+/* =========================================================
+   PRODUCTS
+   ========================================================= */
+
+async function loadProducts() {
+  const container = document.getElementById("products");
+
+  container.innerHTML = "<p>Loading products...</p>";
+
+  try {
+    const data = await apiRequest(API + "/products");
+
+    const products = data.products || [];
+
+    if (products.length === 0) {
+      container.innerHTML = "<p>No products available.</p>";
+      return;
+    }
+
+    container.innerHTML = "";
+
+    products.forEach(function (product) {
+
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const image = document.createElement("img");
+
+      image.src =
+        product.imageUrl ||
+        "https://placehold.co/600x400?text=Product";
+
+      image.alt = product.name || "Product";
+
+      const title = document.createElement("h3");
+      title.textContent = product.name || "Unnamed Product";
+
+      const price = document.createElement("p");
+      price.textContent =
+        "₹" + Number(product.price || 0).toLocaleString("en-IN");
+
+      const category = document.createElement("p");
+      category.textContent =
+        "Category: " + (product.category || "General");
+
+      const stock = document.createElement("p");
+      stock.textContent =
+        "Stock: " + (product.stock ?? 0);
+
+      const addButton = document.createElement("button");
+      addButton.textContent = "Add to Cart";
+
+      addButton.addEventListener("click", function () {
+        addToCart(product.productId);
+      });
+
+      const buyButton = document.createElement("button");
+      buyButton.textContent = "Buy Now";
+
+      buyButton.addEventListener("click", function () {
+        buyNow(product);
+      });
+
+      card.appendChild(image);
+      card.appendChild(title);
+      card.appendChild(price);
+      card.appendChild(category);
+      card.appendChild(stock);
+      card.appendChild(addButton);
+      card.appendChild(buyButton);
+
+      container.appendChild(card);
+    });
+
+  } catch (error) {
+
+    container.innerHTML =
+      "<p>Failed to load products.</p>";
+
+    showMessage(error.message);
+  }
 }
+
+
+/* =========================================================
+   ADD TO CART
+   ========================================================= */
+
+async function addToCart(productId) {
+
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  try {
+
+    const data = await apiRequest(API + "/cart", {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json"
+      },
+
+      body: JSON.stringify({
+        userId: id,
+        productId: productId,
+        quantity: 1
+      })
+    });
+
+    showMessage(
+      data.message || "Product added to cart."
+    );
+
+    await loadCart();
+
+  } catch (error) {
+
+    showMessage(
+      "Failed to add product: " + error.message
+    );
+  }
+}
+
+
+/* =========================================================
+   LOAD CART
+   ========================================================= */
 
 async function loadCart() {
-  const response = await fetch(`$${API}/cart/$${userId()}`);
-  const data = await response.json();
 
-  document.getElementById("cart").textContent =
-    JSON.stringify(data, null, 2);
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  const container = document.getElementById("cart");
+
+  container.innerHTML =
+    "<p>Loading cart...</p>";
+
+  try {
+
+    const data = await apiRequest(
+      API + "/cart/" + encodeURIComponent(id)
+    );
+
+    const items = data.items || [];
+
+    if (items.length === 0) {
+
+      container.innerHTML =
+        "<p>Your cart is empty.</p>";
+
+      return;
+    }
+
+    container.innerHTML = "";
+
+    const heading = document.createElement("h3");
+
+    heading.textContent =
+      "Items: " + items.length +
+      " | Total Quantity: " +
+      (data.totalQuantity || 0);
+
+    container.appendChild(heading);
+
+    let total = 0;
+
+    for (const item of items) {
+
+      let product = null;
+
+      try {
+
+        product = await apiRequest(
+          API + "/products/" +
+          encodeURIComponent(item.productId)
+        );
+
+      } catch (error) {
+
+        console.error(
+          "Failed to load product:",
+          item.productId,
+          error
+        );
+      }
+
+      const itemPrice =
+        Number(product && product.price ? product.price : 0);
+
+      const quantity =
+        Number(item.quantity || 0);
+
+      const itemTotal =
+        itemPrice * quantity;
+
+      total += itemTotal;
+
+      const itemDiv =
+        document.createElement("div");
+
+      itemDiv.className = "cart-item";
+
+      const name =
+        product && product.name
+          ? product.name
+          : item.productId;
+
+      const nameElement =
+        document.createElement("h4");
+
+      nameElement.textContent = name;
+
+      const priceElement =
+        document.createElement("p");
+
+      priceElement.textContent =
+        "Price: ₹" +
+        itemPrice.toLocaleString("en-IN");
+
+      const quantityElement =
+        document.createElement("p");
+
+      quantityElement.textContent =
+        "Quantity: " + quantity;
+
+      const totalElement =
+        document.createElement("p");
+
+      totalElement.textContent =
+        "Item Total: ₹" +
+        itemTotal.toLocaleString("en-IN");
+
+      const decreaseButton =
+        document.createElement("button");
+
+      decreaseButton.textContent = "-";
+
+      decreaseButton.addEventListener(
+        "click",
+        function () {
+
+          if (quantity > 1) {
+
+            updateCart(
+              id,
+              item.productId,
+              quantity - 1
+            );
+
+          } else {
+
+            removeFromCart(
+              id,
+              item.productId
+            );
+          }
+        }
+      );
+
+      const increaseButton =
+        document.createElement("button");
+
+      increaseButton.textContent = "+";
+
+      increaseButton.addEventListener(
+        "click",
+        function () {
+
+          updateCart(
+            id,
+            item.productId,
+            quantity + 1
+          );
+        }
+      );
+
+      const removeButton =
+        document.createElement("button");
+
+      removeButton.textContent = "Remove";
+
+      removeButton.addEventListener(
+        "click",
+        function () {
+
+          removeFromCart(
+            id,
+            item.productId
+          );
+        }
+      );
+
+      itemDiv.appendChild(nameElement);
+      itemDiv.appendChild(priceElement);
+      itemDiv.appendChild(quantityElement);
+      itemDiv.appendChild(totalElement);
+      itemDiv.appendChild(decreaseButton);
+      itemDiv.appendChild(increaseButton);
+      itemDiv.appendChild(removeButton);
+
+      container.appendChild(itemDiv);
+    }
+
+    const hr =
+      document.createElement("hr");
+
+    container.appendChild(hr);
+
+    const totalElement =
+      document.createElement("h3");
+
+    totalElement.textContent =
+      "Cart Total: ₹" +
+      total.toLocaleString("en-IN");
+
+    container.appendChild(totalElement);
+
+    const clearButton =
+      document.createElement("button");
+
+    clearButton.textContent =
+      "Clear Cart";
+
+    clearButton.addEventListener(
+      "click",
+      clearCart
+    );
+
+    container.appendChild(clearButton);
+
+    const checkoutButton =
+      document.createElement("button");
+
+    checkoutButton.textContent =
+      "Checkout";
+
+    checkoutButton.addEventListener(
+      "click",
+      checkout
+    );
+
+    container.appendChild(checkoutButton);
+
+  } catch (error) {
+
+    container.innerHTML =
+      "<p>Failed to load cart.</p>";
+
+    showMessage(
+      "Failed to load cart: " +
+      error.message
+    );
+  }
 }
 
-async function buyNow(productId, name, price) {
-  const response = await fetch(`$${API}/orders`, {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({
-      userId: userId(),
-      items: [
+
+/* =========================================================
+   UPDATE CART
+   ========================================================= */
+
+async function updateCart(
+  id,
+  productId,
+  quantity
+) {
+
+  try {
+
+    await apiRequest(
+      API +
+      "/cart/" +
+      encodeURIComponent(id) +
+      "/" +
+      encodeURIComponent(productId),
+
+      {
+        method: "PUT",
+
+        headers: {
+          "Content-Type": "application/json"
+        },
+
+        body: JSON.stringify({
+          quantity: quantity
+        })
+      }
+    );
+
+    await loadCart();
+
+    showMessage(
+      "Cart quantity updated."
+    );
+
+  } catch (error) {
+
+    showMessage(
+      "Failed to update cart: " +
+      error.message
+    );
+  }
+}
+
+
+/* =========================================================
+   REMOVE FROM CART
+   ========================================================= */
+
+async function removeFromCart(
+  id,
+  productId
+) {
+
+  try {
+
+    await apiRequest(
+      API +
+      "/cart/" +
+      encodeURIComponent(id) +
+      "/" +
+      encodeURIComponent(productId),
+
+      {
+        method: "DELETE"
+      }
+    );
+
+    await loadCart();
+
+    showMessage(
+      "Item removed from cart."
+    );
+
+  } catch (error) {
+
+    showMessage(
+      "Failed to remove item: " +
+      error.message
+    );
+  }
+}
+
+
+/* =========================================================
+   CLEAR CART
+   ========================================================= */
+
+async function clearCart() {
+
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  try {
+
+    const data = await apiRequest(
+      API +
+      "/cart/" +
+      encodeURIComponent(id),
+
+      {
+        method: "DELETE"
+      }
+    );
+
+    showMessage(
+      data.message || "Cart cleared."
+    );
+
+    await loadCart();
+
+  } catch (error) {
+
+    showMessage(
+      "Failed to clear cart: " +
+      error.message
+    );
+  }
+}
+
+
+/* =========================================================
+   BUY NOW
+   ========================================================= */
+
+async function buyNow(product) {
+
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  try {
+
+    const order = await createOrder(
+      id,
+      [
         {
-          productId,
-          name,
-          quantity: 1,
-          price
+          productId: product.productId,
+          name: product.name,
+          price: product.price,
+          quantity: 1
         }
       ],
-      total: price
-    })
-  });
+      Number(product.price)
+    );
 
-  const data = await response.json();
+    showMessage(
+      "Order created: " +
+      order.orderId
+    );
 
-  showMessage(`Order created: $${data.orderId || "check response"}`);
-  loadOrders();
+    await loadOrders();
+
+  } catch (error) {
+
+    showMessage(
+      "Failed to create order: " +
+      error.message
+    );
+  }
 }
+
+
+/* =========================================================
+   CREATE ORDER
+   ========================================================= */
+
+async function createOrder(
+  id,
+  items,
+  total
+) {
+
+  const data = await apiRequest(
+    API + "/orders",
+
+    {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json"
+      },
+
+      body: JSON.stringify({
+        userId: id,
+        items: items,
+        total: total
+      })
+    }
+  );
+
+  return data.order;
+}
+
+
+/* =========================================================
+   CHECKOUT
+   ========================================================= */
+
+async function checkout() {
+
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  try {
+
+    const cartData = await apiRequest(
+      API +
+      "/cart/" +
+      encodeURIComponent(id)
+    );
+
+    const cartItems =
+      cartData.items || [];
+
+    if (cartItems.length === 0) {
+
+      showMessage(
+        "Your cart is empty."
+      );
+
+      return;
+    }
+
+    const orderItems = [];
+
+    let total = 0;
+
+    for (const item of cartItems) {
+
+      let product;
+
+      try {
+
+        product = await apiRequest(
+          API +
+          "/products/" +
+          encodeURIComponent(
+            item.productId
+          )
+        );
+
+      } catch (error) {
+
+        console.error(
+          "Failed to load product:",
+          item.productId,
+          error
+        );
+
+        continue;
+      }
+
+      const quantity =
+        Number(item.quantity || 0);
+
+      const price =
+        Number(product.price || 0);
+
+      total +=
+        price * quantity;
+
+      orderItems.push({
+        productId: item.productId,
+        name: product.name,
+        price: price,
+        quantity: quantity
+      });
+    }
+
+    if (orderItems.length === 0) {
+
+      showMessage(
+        "Unable to create order."
+      );
+
+      return;
+    }
+
+    const order =
+      await createOrder(
+        id,
+        orderItems,
+        total
+      );
+
+    showMessage(
+      "Order created successfully: " +
+      order.orderId
+    );
+
+    await clearCart();
+
+    await loadOrders();
+
+  } catch (error) {
+
+    console.error(
+      "Checkout error:",
+      error
+    );
+
+    showMessage(
+      "Checkout failed: " +
+      error.message
+    );
+  }
+}
+
+
+/* =========================================================
+   LOAD ORDERS
+   ========================================================= */
 
 async function loadOrders() {
-  const response = await fetch(`$${API}/orders/$${userId()}`);
-  const data = await response.json();
 
-  document.getElementById("orders").textContent =
-    JSON.stringify(data, null, 2);
+  const id = requireUserId();
+
+  if (!id) {
+    return;
+  }
+
+  const container =
+    document.getElementById("orders");
+
+  container.innerHTML =
+    "<p>Loading orders...</p>";
+
+  try {
+
+    const data = await apiRequest(
+      API +
+      "/orders/" +
+      encodeURIComponent(id)
+    );
+
+    const orders =
+      data.orders || [];
+
+    if (orders.length === 0) {
+
+      container.innerHTML =
+        "<p>No orders found.</p>";
+
+      return;
+    }
+
+    container.innerHTML = "";
+
+    orders.forEach(function (order) {
+
+      const orderDiv =
+        document.createElement("div");
+
+      orderDiv.className = "order";
+
+      const heading =
+        document.createElement("h3");
+
+      heading.textContent =
+        "Order " +
+        order.orderId;
+
+      const status =
+        document.createElement("p");
+
+      status.textContent =
+        "Status: " +
+        (order.status || "UNKNOWN");
+
+      const total =
+        document.createElement("p");
+
+      total.textContent =
+        "Total: ₹" +
+        Number(
+          order.total || 0
+        ).toLocaleString("en-IN");
+
+      const created =
+        document.createElement("p");
+
+      created.textContent =
+        "Created: " +
+        (
+          order.createdAt
+            ? new Date(
+                order.createdAt
+              ).toLocaleString()
+            : "N/A"
+        );
+
+      const items =
+        document.createElement("p");
+
+      items.textContent =
+        "Items: " +
+        (
+          Array.isArray(order.items)
+            ? order.items.length
+            : 0
+        );
+
+      orderDiv.appendChild(
+        heading
+      );
+
+      orderDiv.appendChild(
+        status
+      );
+
+      orderDiv.appendChild(
+        total
+      );
+
+      orderDiv.appendChild(
+        created
+      );
+
+      orderDiv.appendChild(
+        items
+      );
+
+      container.appendChild(
+        orderDiv
+      );
+    });
+
+  } catch (error) {
+
+    container.innerHTML =
+      "<p>Failed to load orders.</p>";
+
+    showMessage(
+      "Failed to load orders: " +
+      error.message
+    );
+  }
 }
+
+
+/* =========================================================
+   INITIAL LOAD
+   ========================================================= */
 
 loadProducts();

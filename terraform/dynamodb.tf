@@ -42,7 +42,6 @@ resource "aws_dynamodb_table" "orders" {
     type = "S"
   }
 
-  # Attribute used by the Global Secondary Index
   attribute {
     name = "userId"
     type = "S"
@@ -58,9 +57,9 @@ resource "aws_dynamodb_table" "orders" {
 }
 
 
-# ---------------------------------------------------------
-# Sample Product 1
-# ---------------------------------------------------------
+# ==================================================
+# PRODUCT 1
+# ==================================================
 
 resource "aws_dynamodb_table_item" "product_1" {
   table_name = aws_dynamodb_table.products.name
@@ -94,9 +93,9 @@ resource "aws_dynamodb_table_item" "product_1" {
 }
 
 
-# ---------------------------------------------------------
-# Sample Product 2
-# ---------------------------------------------------------
+# ==================================================
+# PRODUCT 2
+# ==================================================
 
 resource "aws_dynamodb_table_item" "product_2" {
   table_name = aws_dynamodb_table.products.name
@@ -130,9 +129,9 @@ resource "aws_dynamodb_table_item" "product_2" {
 }
 
 
-# ---------------------------------------------------------
-# Sample Product 3
-# ---------------------------------------------------------
+# ==================================================
+# PRODUCT 3
+# ==================================================
 
 resource "aws_dynamodb_table_item" "product_3" {
   table_name = aws_dynamodb_table.products.name
