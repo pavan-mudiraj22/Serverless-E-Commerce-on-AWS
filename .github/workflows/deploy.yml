@@ -16,6 +16,11 @@ on:
           - apply
           - destroy
 
+# Prevent multiple Terraform runs from using the same state at the same time
+concurrency:
+  group: shopnova-terraform
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -45,6 +50,7 @@ jobs:
         working-directory: terraform
         run: terraform init
 
+      # Import existing AWS resources into Terraform state
       - name: Import Existing EventBridge Bus
         if: github.event_name == 'push' || github.event.inputs.action == 'apply'
         working-directory: terraform
@@ -62,6 +68,20 @@ jobs:
         working-directory: terraform
         run: |
           terraform import aws_s3_bucket.frontend pavan-shopnova-frontend-2026-001 || true
+
+      - name: Import Existing DynamoDB Tables
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          terraform import aws_dynamodb_table.products shopnova-dev-products || true
+          terraform import aws_dynamodb_table.cart shopnova-dev-cart || true
+          terraform import aws_dynamodb_table.orders shopnova-dev-orders || true
+
+      - name: Import Existing SQS Lambda Mapping
+        if: github.event_name == 'push' || github.event.inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          terraform import aws_lambda_event_source_mapping.order_worker 4f85158a-cda1-48f6-a9e7-cb2888dd6bb2 || true
 
       - name: Terraform Format Check
         working-directory: terraform
